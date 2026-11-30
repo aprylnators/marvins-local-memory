@@ -175,6 +175,9 @@ class DreamEngine:
 
         try:
             # Pipe prompt via stdin to prevent OS command-length errors (e.g. Windows WinError 206)
+            run_kwargs = {}
+            if os.name == "nt":
+                run_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
             res = subprocess.run(
                 self.cmd,
                 input=full_prompt,
@@ -182,6 +185,7 @@ class DreamEngine:
                 text=True,
                 encoding="utf-8",
                 timeout=120,
+                **run_kwargs,
             )
             if res.returncode != 0:
                 print(f"[DreamEngine] CLI exited {res.returncode}: {res.stderr.strip()}")
