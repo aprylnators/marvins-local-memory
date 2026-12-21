@@ -1,23 +1,21 @@
 #!/usr/bin/env python3
 """
-Zero-API-Key Background Cognitive Dream Consolidation for Marvin's Local Memory Plugin.
-Extracts recent dialogue/notes (from Antigravity transcripts or memory/inbox/*.md),
-chunks episodes safely under 10k chars, pipes prompts via stdin to your local Antigravity
-CLI (agy) or custom CLI (COMPANION_DREAM_CMD) with zero external API keys, and indexes
-distilled memory cards into LanceDB + rolling 14-day dream journals.
+Background Cognitive Dream Consolidation for Marvin's Local Memory Plugin (v2.0.0 Legacy).
+Extracts recent dialogue/notes (from memory/inbox/*.md, or opted-in Antigravity transcripts),
+chunks episodes safely under 10k chars, calls any localhost or OpenAI-compatible endpoint
+via llm_client.py (or local CLI pipe), and indexes content-hashed memory cards into LanceDB.
 """
 
+import hashlib
 import json
 import os
 import re
-import shlex
-import shutil
-import subprocess
 import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from llm_client import call_llm_json_array
 from memory_engine import LanceMemoryEngine
 from paths import get_dreams_dir, get_inbox_dir, get_state_dir
 
@@ -37,25 +35,13 @@ Format output strictly as a raw JSON array (no markdown fences):
     "importance": 1 to 10 integer
   }
 ]
+If nothing durable and novel appears, return [].
 """
 
 
 class DreamEngine:
     def __init__(self, cli_cmd: Optional[str] = None):
-        env_cmd = os.getenv("COMPANION_DREAM_CMD", "").strip()
-        is_posix = os.name != "nt"
-        if cli_cmd:
-            self.cmd = shlex.split(cli_cmd, posix=is_posix)
-        elif env_cmd:
-            self.cmd = shlex.split(env_cmd, posix=is_posix)
-        else:
-            agy_bin = shutil.which("agy")
-            if not agy_bin and os.name == "nt":
-                cand = Path(os.environ.get("LOCALAPPDATA", "")) / "agy" / "bin" / "agy.exe"
-                if cand.exists():
-                    agy_bin = str(cand)
-            self.cmd = [agy_bin, "--disable-slash-commands", "-p"] if agy_bin else []
-
+        self.cli_cmd = cli_cmd
         self.state_file = get_state_dir() / "last_dream_state.json"
 
     def load_last_epoch(self) -> float:
@@ -91,7 +77,6 @@ class DreamEngine:
             )
         )
 
-        # 1. Antigravity transcripts (opt-in only, to avoid cross-workspace leaks in new projects)
         brain_dir = Path.home() / ".gemini" / "antigravity" / "brain"
         if scan_global and brain_dir.exists():
             for log_file in brain_dir.glob("*/.system_generated/logs/transcript.jsonl"):
@@ -119,17 +104,17 @@ class DreamEngine:
                             content = obj.get("content", "")
                             if t_type == "USER_INPUT" and t_source == "USER_EXPLICIT":
                                 clean = re.sub(r"<ADDITIONAL_METADATA>.*?</ADDITIONAL_METADATA>", "", content, flags=re.DOTALL)
+                                clean = re.sub(r"<SYSTEM_MESSAGE>.*?</SYSTEM_MESSAGE>", "", clean, flags=re.DOTALL)
                                 clean = re.sub(r"</?[A-Z_]+>", "", clean).strip()
                                 if len(clean) > 3:
                                     turns.append({"epoch": epoch, "iso": dt.strftime("%Y-%m-%d %H:%M"), "speaker": "User", "text": clean})
-                            elif t_type == "PLANNER_RESPONSE" and t_source == "MODEL" and content.strip():
+                            elif t_type in ("PLANNER_RESPONSE", "EXECUTOR_RESPONSE", "MODEL_RESPONSE", "ASSISTANT_RESPONSE") and t_source == "MODEL" and content.strip():
                                 clean = re.sub(r"<thinking>.*?</thinking>", "", content, flags=re.DOTALL).strip()
                                 if len(clean) > 5:
                                     turns.append({"epoch": epoch, "iso": dt.strftime("%Y-%m-%d %H:%M"), "speaker": "Assistant", "text": clean[:1500]})
                 except Exception:
                     continue
 
-        # 2. Universal inbox markdown logs (memory/inbox/*.md for any harness)
         inbox = get_inbox_dir()
         if inbox.exists():
             for md_file in sorted(inbox.glob("*.md")):
@@ -166,40 +151,33 @@ class DreamEngine:
             episodes.append(cur)
         return episodes
 
-    def distill_episode(self, episode: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        if not episode or not self.cmd:
+    def distill_episode(self, episode: List[Dict[str, Any]]) -> Optional[List[Dict[str, Any]]]:
+        if not episode:
             return []
-
         dialogue = "\n\n".join(f"[{t['iso']}] {t['speaker']}: {t['text']}" for t in episode)
-        full_prompt = f"{DREAM_SYSTEM_INSTRUCTION}\n\n### Session Window ({episode[0]['iso']} -> {episode[-1]['iso']}):\n{dialogue}\n"
-
-        try:
-            # Pipe prompt via stdin to prevent OS command-length errors (e.g. Windows WinError 206)
-            run_kwargs = {}
-            if os.name == "nt":
-                run_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-            res = subprocess.run(
-                self.cmd,
-                input=full_prompt,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                timeout=120,
-                **run_kwargs,
-            )
-            if res.returncode != 0:
-                print(f"[DreamEngine] CLI exited {res.returncode}: {res.stderr.strip()}")
-                return []
-            raw = res.stdout.strip()
-            match = re.search(r"\[\s*\{.*\}\s*\]", raw, re.DOTALL)
-            cards = json.loads(match.group(0) if match else raw)
-            if isinstance(cards, list):
-                for c in cards:
-                    c["timestamp"] = episode[-1]["epoch"]
-                return cards
-        except Exception as e:
-            print(f"[DreamEngine] Episode synthesis skipped: {e}")
-        return []
+        user_msg = (
+            f"### Session Window ({episode[0]['iso']} -> {episode[-1]['iso']}):\n"
+            f"{dialogue}\n\n"
+            "Output ONLY the raw JSON array (or [] if none)."
+        )
+        parsed = call_llm_json_array(
+            DREAM_SYSTEM_INSTRUCTION,
+            user_msg,
+            temperature=0.2,
+            timeout=120,
+            cli_cmd=self.cli_cmd,
+        )
+        if parsed is None:
+            return None
+        valid: List[Dict[str, Any]] = []
+        for c in parsed:
+            if not isinstance(c, dict):
+                continue
+            if not str(c.get("headline") or "").strip() or not str(c.get("narrative") or "").strip():
+                continue
+            c["timestamp"] = episode[-1]["epoch"]
+            valid.append(c)
+        return valid
 
     def run_consolidation(
         self,
@@ -214,34 +192,48 @@ class DreamEngine:
             include_global_transcripts=include_global_transcripts,
         )
         if not turns:
-            return {"turns": 0, "cards": 0, "journal": None}
+            return {"turns": 0, "cards": 0, "failed_episodes": 0, "journal": None}
 
         episodes = self.group_episodes(turns)
         all_cards: List[Dict[str, Any]] = []
+        safe_epoch = min_ep
+        watermark_blocked = False
+        failed_episodes = 0
+
         for ep in episodes:
             cards = self.distill_episode(ep)
-            for idx, card in enumerate(cards, 1):
+            if cards is None:
+                failed_episodes += 1
+                watermark_blocked = True
+                continue
+            for card in cards:
                 cat = str(card.get("category", "knowledge")).lower()
-                headline = card.get("headline", "Memory Insight")
-                narrative = card.get("narrative", "")
-                cid = f"dream_{int(time.time())}_{idx}_{abs(hash(headline)) % 10000}"
+                headline = str(card.get("headline", "Memory Insight")).strip()
+                narrative = str(card.get("narrative", "")).strip()
+                formatted = f"[{cat.upper()} | {headline}]\n{narrative}"
+                digest = hashlib.sha256(formatted.encode("utf-8")).hexdigest()[:8]
+                cid = f"dream_{int(card['timestamp'])}_{digest}"
                 engine.index_text_chunk(
                     chunk_id=cid,
-                    text=f"[{cat.upper()} | {headline}]\n{narrative}",
+                    text=formatted,
                     category=cat,
                     source="dream_engine",
                     metadata={"headline": headline, "importance": card.get("importance", 5)},
                 )
                 all_cards.append(card)
+            if not watermark_blocked:
+                safe_epoch = max(safe_epoch, ep[-1]["epoch"])
 
-        # Write rolling dream journal
         dreams_dir = get_dreams_dir()
         dreams_dir.mkdir(parents=True, exist_ok=True)
         date_str = datetime.now().strftime("%Y-%m-%d")
         journal_path = dreams_dir / f"dream_{date_str}.md"
         lines = [f"# Dream Consolidation Journal — {date_str}", ""]
         if not all_cards:
-            lines.append(f"*Processed {len(turns)} recent turns across {len(episodes)} episodes (no external CLI synthesis cards emitted).*")
+            lines.append(
+                f"*Processed {len(turns)} recent turns across {len(episodes)} episodes "
+                f"(0 cards emitted; {failed_episodes} failed episodes held for retry).*"
+            )
         else:
             for i, c in enumerate(all_cards, 1):
                 lines.append(f"### {i}. [{str(c.get('category', 'note')).upper()}] {c.get('headline', '')}")
@@ -249,12 +241,19 @@ class DreamEngine:
                 lines.append("")
         journal_path.write_text("\n".join(lines), encoding="utf-8")
 
-        # Prune expired dream journals
         now = time.time()
         for old in dreams_dir.glob("dream_*.md"):
             if now - old.stat().st_mtime > retention_days * 86400:
                 old.unlink(missing_ok=True)
 
-        self.save_last_epoch(turns[-1]["epoch"], len(all_cards))
-        engine.compact_table()
-        return {"turns": len(turns), "cards": len(all_cards), "journal": str(journal_path)}
+        if safe_epoch > min_ep:
+            self.save_last_epoch(safe_epoch, len(all_cards))
+        if all_cards:
+            engine.compact_table()
+            engine.create_fts_index(replace=True)
+        return {
+            "turns": len(turns),
+            "cards": len(all_cards),
+            "failed_episodes": failed_episodes,
+            "journal": str(journal_path),
+        }

@@ -236,7 +236,7 @@ def main():
                 result = {
                     "protocolVersion": params.get("protocolVersion", "2024-11-05"),
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "marvins-local-memory", "version": "1.0.0"},
+                    "serverInfo": {"name": "marvins-local-memory", "version": "2.0.0"},
                 }
             elif method == "ping":
                 result = {}

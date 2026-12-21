@@ -11,7 +11,7 @@ import os
 import re
 import tempfile
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -133,7 +133,11 @@ class BiTemporalGraphEngine:
 
     def _init_lance_tables(self):
         try:
-            existing = self.db.table_names()
+            if hasattr(self.db, "list_tables"):
+                res = self.db.list_tables()
+                existing = list(res.tables) if hasattr(res, "tables") else list(res)
+            else:
+                existing = list(self.db.table_names())
         except Exception:
             existing = []
 
@@ -171,6 +175,16 @@ class BiTemporalGraphEngine:
             self.edges_table = self.db.create_table("graph_edges", schema=edge_schema)
         else:
             self.edges_table = self.db.open_table("graph_edges")
+
+    def compact_lance_mirrors(self):
+        """Optimise and vacuum graph_nodes and graph_edges LanceDB mirror tables."""
+        for tbl_name in ("nodes_table", "edges_table"):
+            tbl = getattr(self, tbl_name, None)
+            if tbl is not None:
+                try:
+                    tbl.optimize(cleanup_older_than=timedelta(seconds=0), delete_unverified=True)
+                except Exception as e:
+                    print(f"[GraphEngine] Warning compacting {tbl_name}: {e}")
 
     def _embed_text(self, text: str) -> List[float]:
         if self.embed_fn is not None and text.strip():

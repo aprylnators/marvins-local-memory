@@ -59,6 +59,15 @@ def _chunk_text_block(block: str, max_chars: int = 1800) -> List[str]:
     return chunks
 
 
+def _list_tables_safe(db) -> List[str]:
+    if hasattr(db, "list_tables"):
+        res = db.list_tables()
+        if hasattr(res, "tables"):
+            return list(res.tables)
+        return list(res)
+    return list(db.table_names())
+
+
 class LanceMemoryEngine:
     """
     In-process, cross-platform vector + bi-temporal property graph memory engine
@@ -100,7 +109,7 @@ class LanceMemoryEngine:
             pa.field("timestamp", pa.float64()),
             pa.field("metadata_json", pa.string()),
         ])
-        if "companion_memory" not in self.db.table_names():
+        if "companion_memory" not in _list_tables_safe(self.db):
             self.table = self.db.create_table("companion_memory", schema=schema)
         else:
             self.table = self.db.open_table("companion_memory")
@@ -133,6 +142,11 @@ class LanceMemoryEngine:
         if not text.strip():
             return
         self._refresh_table(force_reopen=False)
+        safe_id = chunk_id.replace("'", "''")
+        try:
+            self.table.delete(f"id = '{safe_id}'")
+        except Exception:
+            pass
         vector = self._embed([text])[0]
         record = [{
             "id": chunk_id,
@@ -203,6 +217,8 @@ class LanceMemoryEngine:
     def compact_table(self) -> Dict[str, Any]:
         self._refresh_table(force_reopen=True)
         self.table.optimize(cleanup_older_than=timedelta(seconds=0), delete_unverified=True)
+        if hasattr(self, "graph") and hasattr(self.graph, "compact_lance_mirrors"):
+            self.graph.compact_lance_mirrors()
         return self.stats()
 
     @staticmethod

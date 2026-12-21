@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-Cross-platform PreInvocation Working Memory Hook for Antigravity.
-1. Auto-starts memory_daemon.py if port 8765 (or COMPANION_MEMORY_PORT) is not listening.
-2. Reads Layer 2B Living Working Memory Dossiers from memory/dossiers/*.md.
-3. Fetches Layers 2A, 3A, and 3B from /api/memory/deep_recall.
-4. Emits an explicit [MEMORY LAYER WARNING] banner if a non-trivial recall fails.
+Cross-platform PreInvocation Working Memory Hook for Antigravity (v2.0.0 Legacy).
+1. Uses Antigravity stdin JSON protocol with invocationNum > 0 tool-loop debouncing.
+2. Auto-starts memory_daemon.py if port 8765 (or COMPANION_MEMORY_PORT) is not listening.
+3. Injects Layer 2A (Live State) + Layer 2B (Working Dossiers) on Turn 0 or when mtime changes.
+4. Injects per-turn Layer 3A (2-Hop Graph) + Layer 3B (Hybrid LanceDB) recall.
+5. Emits strict systemMessage + terminationBehavior JSON within a 44.5 KB budget.
 """
 
 import io
@@ -25,12 +26,29 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from paths import get_daemon_port, get_dossiers_dir, get_graph_path
+from paths import get_daemon_port, get_dossiers_dir, get_graph_path, get_state_dir
 
 TRIVIAL_PHRASES = {
     "yes", "no", "ok", "okay", "yeah", "yep", "sure", "sounds good", "cool",
-    "thanks", "thank you", "lol", "haha", "mm", "mmm", "hmm",
+    "thanks", "thank you", "lol", "haha", "mm", "mmm", "hmm", "hi", "hey",
 }
+
+
+def emit(steps: list) -> None:
+    print(json.dumps({"injectSteps": steps, "terminationBehavior": ""}, ensure_ascii=False))
+
+
+def read_hook_stdin() -> dict:
+    try:
+        if sys.stdin is not None and not sys.stdin.isatty():
+            raw = sys.stdin.read()
+            if raw and raw.strip():
+                data = json.loads(raw)
+                if isinstance(data, dict):
+                    return data
+    except Exception:
+        pass
+    return {}
 
 
 def is_port_open(port: int, timeout: float = 0.2) -> bool:
@@ -61,38 +79,77 @@ def ensure_daemon_running(port: int):
     subprocess.Popen([py_exe, daemon_script], **kwargs)
 
 
-def extract_latest_user_prompt() -> str:
+def clean_prompt(raw: str) -> str:
+    if not raw:
+        return ""
+    cleaned = re.sub(r"<ADDITIONAL_METADATA>.*?</ADDITIONAL_METADATA>", "", raw, flags=re.DOTALL)
+    cleaned = re.sub(r"<SYSTEM_MESSAGE>.*?</SYSTEM_MESSAGE>", "", cleaned, flags=re.DOTALL)
+    cleaned = re.sub(r"</?[A-Z_]+>", "", cleaned).strip()
+    return cleaned
+
+
+def extract_latest_user_prompt(transcript_path: Path = None) -> str:
     env_q = os.getenv("COMPANION_MEMORY_QUERY", "").strip()
     if env_q:
         return env_q
-
-    brain_dir = Path.home() / ".gemini" / "antigravity" / "brain"
-    if not brain_dir.exists():
+    if not transcript_path or not transcript_path.exists():
+        brain_dir = Path.home() / ".gemini" / "antigravity" / "brain"
+        if not brain_dir.exists():
+            return ""
+        candidates = list(brain_dir.glob("*/.system_generated/logs/transcript.jsonl"))
+        transcript_path = max(candidates, key=lambda p: p.stat().st_mtime) if candidates else None
+    if not transcript_path or not transcript_path.exists():
         return ""
-    candidates = list(brain_dir.glob("*/.system_generated/logs/transcript.jsonl"))
-    if not candidates:
-        return ""
-    transcript_path = max(candidates, key=lambda p: p.stat().st_mtime)
     try:
         with open(transcript_path, "rb") as f:
             f.seek(0, 2)
             size = f.tell()
-            chunk_size = min(65536, size)
-            f.seek(max(0, size - chunk_size))
-            text = f.read(chunk_size).decode("utf-8", errors="ignore")
-            for line in reversed(text.splitlines()):
-                try:
-                    data = json.loads(line)
-                    if data.get("type") == "USER_INPUT":
-                        raw = data.get("content", "")
-                        cleaned = re.sub(r"<ADDITIONAL_METADATA>.*?</ADDITIONAL_METADATA>", "", raw, flags=re.DOTALL)
-                        cleaned = re.sub(r"</?[A-Z_]+>", "", cleaned).strip()
-                        return cleaned
-                except Exception:
-                    continue
+            pos = size
+            while pos > 0:
+                read_bytes = min(65536, pos)
+                pos -= read_bytes
+                f.seek(pos)
+                text = f.read(read_bytes).decode("utf-8", errors="ignore")
+                for line in reversed(text.splitlines()):
+                    try:
+                        data = json.loads(line)
+                        if data.get("type") == "USER_INPUT":
+                            return clean_prompt(data.get("content", ""))
+                    except Exception:
+                        continue
     except Exception:
         pass
     return ""
+
+
+def compute_static_fingerprint() -> str:
+    parts = []
+    dossiers_dir = get_dossiers_dir()
+    if dossiers_dir.exists():
+        for fp in sorted(dossiers_dir.glob("*.md")):
+            try:
+                parts.append(f"{fp.name}:{int(fp.stat().st_mtime)}")
+            except Exception:
+                pass
+    gf = get_graph_path()
+    if gf.exists():
+        try:
+            parts.append(f"graph:{int(gf.stat().st_mtime)}")
+        except Exception:
+            pass
+    return "|".join(parts)
+
+
+def get_stamp_file(hook_in: dict) -> Path:
+    art_dir = hook_in.get("artifactDirectoryPath")
+    if art_dir:
+        scratch = Path(art_dir) / "scratch"
+        scratch.mkdir(parents=True, exist_ok=True)
+        return scratch / ".memory_hook_state.json"
+    convo_id = re.sub(r"[^a-zA-Z0-9_-]+", "", str(hook_in.get("conversationId") or "default"))
+    state_dir = get_state_dir()
+    state_dir.mkdir(parents=True, exist_ok=True)
+    return state_dir / f".hook_state_{convo_id}.json"
 
 
 def fetch_deep_recall(query: str, port: int, timeout: float = 6.0) -> dict:
@@ -151,18 +208,48 @@ def read_dossiers() -> str:
 
 def main():
     try:
+        hook_in = read_hook_stdin()
+        if int(hook_in.get("invocationNum", 0) or 0) > 0:
+            emit([])
+            return
+
         port = get_daemon_port()
         ensure_daemon_running(port)
 
-        combined_dossiers = read_dossiers()
-        latest_prompt = extract_latest_user_prompt()
+        t_path = Path(hook_in["transcriptPath"]) if hook_in.get("transcriptPath") else None
+        latest_prompt = clean_prompt(str(hook_in.get("lastUserInput") or ""))
+        if not latest_prompt:
+            latest_prompt = extract_latest_user_prompt(t_path)
+
         recall_data = fetch_deep_recall(latest_prompt, port=port)
 
-        state_dashboard = recall_data.get("state_dashboard") or fallback_disk_state_dashboard()
-        subgraph_md = recall_data.get("subgraph", {}).get("subgraph_markdown", "")
-        hits = recall_data.get("results", [])
+        fingerprint = compute_static_fingerprint()
+        stamp_file = get_stamp_file(hook_in)
+        prev_fp = ""
+        if stamp_file.exists():
+            try:
+                prev_fp = json.loads(stamp_file.read_text(encoding="utf-8")).get("fingerprint", "")
+            except Exception:
+                prev_fp = ""
+        need_static = (fingerprint != prev_fp) or not prev_fp
+
+        static_parts = []
+        if need_static:
+            state_dashboard = recall_data.get("state_dashboard") or fallback_disk_state_dashboard()
+            if state_dashboard:
+                static_parts.append(state_dashboard)
+            combined_dossiers = read_dossiers()
+            if combined_dossiers:
+                static_parts.append("### [Layer 2B: Living Working Memory Dossiers]\n\n" + combined_dossiers)
+            try:
+                stamp_file.write_text(json.dumps({"fingerprint": fingerprint}), encoding="utf-8")
+            except Exception:
+                pass
 
         dynamic_sections = []
+        subgraph_md = (recall_data.get("subgraph") or {}).get("subgraph_markdown", "")
+        hits = recall_data.get("results", [])
+
         if subgraph_md:
             dynamic_sections.append(
                 "### [Layer 3A: Associative Property Graph Recall (Bi-Temporal 2-Hop Subgraph)]\n"
@@ -178,7 +265,6 @@ def main():
                 score_pct = int(float(h.get("score", 0.0)) * 100)
                 date_tag = f" | {date_iso}" if date_iso else ""
                 hit_lines.append(f"- **[{category}{date_tag} | {score_pct}%]** {text}")
-
             dynamic_sections.append(
                 "### [Layer 3B: Deep Episodic Recall (Recency-Calibrated & Deduplicated LanceDB)]\n"
                 + "\n\n".join(hit_lines)
@@ -190,20 +276,17 @@ def main():
                 "Run `python scripts/query_memory.py --diagnose` to verify the memory daemon."
             )
 
-        parts = []
-        if state_dashboard:
-            parts.append(state_dashboard)
-        if combined_dossiers:
-            parts.append(
-                "### [Layer 2B: Living Working Memory Dossiers]\n\n" + combined_dossiers
-            )
-        parts.extend(dynamic_sections)
+        parts = static_parts + dynamic_sections
+        if not parts:
+            emit([])
+            return
 
-        ephemeral_text = "\n\n---\n\n".join(parts)
-        payload = {"injectSteps": [{"ephemeralMessage": ephemeral_text}]} if ephemeral_text else {"injectSteps": []}
-        print(json.dumps(payload, ensure_ascii=False))
+        payload_text = "\n\n---\n\n".join(parts)
+        if len(payload_text.encode("utf-8")) > 44500:
+            payload_text = payload_text.encode("utf-8")[:44000].decode("utf-8", errors="ignore")
+        emit([{"systemMessage": {"systemMessage": payload_text}}])
     except Exception:
-        print(json.dumps({"injectSteps": []}))
+        emit([])
 
 
 if __name__ == "__main__":
