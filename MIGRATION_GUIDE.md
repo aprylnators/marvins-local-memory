@@ -146,5 +146,5 @@ If `--diagnose` shows `Warm Daemon : RUNNING` and your test query pulls up the r
 Once you're settled in, keeping memories fresh is effortless:
 
 - **New notes & session highlights:** Drop `.md` reflections or exported logs into `memory/inbox/` and run `python scripts/query_memory.py --dream` (or `python scripts/query_memory.py --index memory/inbox --category journal` for instant raw indexing).
-- **Antigravity cross-session transcripts (opt-in):** Dream consolidation scans project-local `memory/inbox/*.md` by default so other workspaces stay separate. If you're on Antigravity and want `--dream` to also read your `~/.gemini/antigravity/brain` session transcripts, set `COMPANION_DREAM_SCAN_GLOBAL_TRANSCRIPTS=1` or pass `--include-global-transcripts`.
+- **Antigravity cross-session transcripts (opt-in):** Dream consolidation scans project-local `memory/inbox/*.md` by default so other workspaces stay separate. If you're on Antigravity and want `--dream` to also read your session transcripts from your user profile folder, set `COMPANION_DREAM_SCAN_GLOBAL_TRANSCRIPTS=1` or pass `--include-global-transcripts`.
 - **Keep backups safe:** Back up your `memory/` folder periodically to a location **outside** your coding workspace (such as an external drive or personal cloud backup).

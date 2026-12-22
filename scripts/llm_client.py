@@ -19,13 +19,51 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-DEFAULT_LOCAL_BASE_URL = "http://127.0.0.1:11434/v1"
-DEFAULT_LOCAL_MODEL = "qwen2.5:7b"
+DEFAULT_LOCAL_BASE_URL = ""
+DEFAULT_LOCAL_MODEL = ""
+
+
+class _NoAuthRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Block redirects when Authorization headers are sent or scheme downgrades occur."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old_parsed = urllib.parse.urlparse(req.full_url)
+        new_parsed = urllib.parse.urlparse(newurl)
+        has_auth = req.has_header("Authorization") or req.has_header("authorization")
+        if has_auth:
+            raise urllib.error.HTTPError(
+                req.full_url,
+                code,
+                "Refusing redirect with Authorization header",
+                headers,
+                fp,
+            )
+        if old_parsed.scheme == "https" and new_parsed.scheme != "https":
+            raise urllib.error.HTTPError(
+                req.full_url,
+                code,
+                "Refusing HTTPS-to-HTTP redirect downgrade",
+                headers,
+                fp,
+            )
+        if (old_parsed.hostname or "").lower() != (new_parsed.hostname or "").lower():
+            raise urllib.error.HTTPError(
+                req.full_url,
+                code,
+                "Refusing cross-host redirect",
+                headers,
+                fp,
+            )
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_SAFE_OPENER = urllib.request.build_opener(_NoAuthRedirectHandler())
 
 
 def _is_localhost_url(url: str) -> bool:
@@ -158,13 +196,32 @@ def _build_http_candidates() -> List[Dict[str, str]]:
     return candidates
 
 
-def _resolve_cli_cmd(cli_cmd: Optional[str] = None) -> List[str]:
+def _validate_endpoint_url(url: str) -> Optional[str]:
+    """Allow https:// for remote hosts; allow http:// strictly for loopback hosts."""
+    try:
+        parsed = urllib.parse.urlparse(url.strip())
+        scheme = (parsed.scheme or "").lower()
+        host = (parsed.hostname or "").lower()
+        if not host:
+            return None
+        if scheme == "https":
+            return host
+        if scheme == "http" and host in ("127.0.0.1", "localhost", "::1"):
+            return host
+        return None
+    except Exception:
+        return None
+
+
+def _resolve_cli_cmd(cli_cmd: Optional[str] = None, allow_auto_agy: bool = False) -> List[str]:
     is_posix = os.name != "nt"
     if cli_cmd:
         return shlex.split(cli_cmd, posix=is_posix)
     env_cmd = os.getenv("COMPANION_DREAM_CMD", "").strip()
     if env_cmd:
         return shlex.split(env_cmd, posix=is_posix)
+    if not allow_auto_agy:
+        return []
     agy_bin = shutil.which("agy")
     if not agy_bin and os.name == "nt":
         cand = Path(os.environ.get("LOCALAPPDATA", "")) / "agy" / "bin" / "agy.exe"
@@ -182,9 +239,12 @@ def _call_openai_endpoint(
     temperature: float = 0.2,
     timeout: int = 120,
     max_tokens: int = 4096,
-    force_json_format: bool = False,
 ) -> Optional[str]:
     url = _normalize_completions_url(base_url)
+    host = _validate_endpoint_url(url)
+    if not host:
+        print("[LLMClient] Refusing unencrypted http:// request to remote host; use https:// or localhost.")
+        return None
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
@@ -197,8 +257,6 @@ def _call_openai_endpoint(
             {"role": "user", "content": user_prompt},
         ],
     }
-    if force_json_format:
-        payload["response_format"] = {"type": "json_object"}
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
@@ -206,20 +264,27 @@ def _call_openai_endpoint(
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _SAFE_OPENER.open(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             choices = data.get("choices") or []
             if choices:
                 content = (choices[0].get("message") or {}).get("content")
                 if isinstance(content, str) and content.strip():
                     return content.strip()
+    except urllib.error.HTTPError as e:
+        print(f"[LLMClient] Endpoint ({model} @ {host}) skipped: HTTP {e.code}")
     except Exception as e:
-        print(f"[LLMClient] Endpoint ({model} @ {base_url}) skipped: {e}")
+        print(f"[LLMClient] Endpoint ({model} @ {host}) skipped: {type(e).__name__}")
     return None
 
 
-def _call_cli_fallback(full_prompt: str, cli_cmd: Optional[str] = None, timeout: int = 120) -> Optional[str]:
-    cmd = _resolve_cli_cmd(cli_cmd)
+def _call_cli_fallback(
+    full_prompt: str,
+    cli_cmd: Optional[str] = None,
+    timeout: int = 120,
+    allow_auto_agy: bool = False,
+) -> Optional[str]:
+    cmd = _resolve_cli_cmd(cli_cmd, allow_auto_agy=allow_auto_agy)
     if not cmd:
         return None
     try:
@@ -242,9 +307,9 @@ def _call_cli_fallback(full_prompt: str, cli_cmd: Optional[str] = None, timeout:
         if res.returncode == 0 and res.stdout.strip():
             return res.stdout.strip()
         if res.returncode != 0:
-            print(f"[LLMClient] CLI exited {res.returncode}: {res.stderr.strip()}")
+            print(f"[LLMClient] CLI exited {res.returncode}")
     except Exception as e:
-        print(f"[LLMClient] CLI fallback skipped: {e}")
+        print(f"[LLMClient] CLI fallback skipped: {type(e).__name__}")
     return None
 
 
@@ -255,8 +320,9 @@ def call_llm_text(
     timeout: int = 120,
     max_tokens: int = 4096,
     cli_cmd: Optional[str] = None,
+    allow_auto_agy: bool = False,
 ) -> str:
-    """Try configured HTTP endpoints in order, then local CLI pipe if available."""
+    """Try configured HTTP endpoints in order, then local CLI pipe if explicitly enabled."""
     for c in _build_http_candidates():
         out = _call_openai_endpoint(
             c["url"],
@@ -270,7 +336,12 @@ def call_llm_text(
         )
         if out:
             return out
-    cli_out = _call_cli_fallback(f"{system_prompt}\n\n{user_prompt}", cli_cmd=cli_cmd, timeout=timeout)
+    cli_out = _call_cli_fallback(
+        f"{system_prompt}\n\n{user_prompt}",
+        cli_cmd=cli_cmd,
+        timeout=timeout,
+        allow_auto_agy=allow_auto_agy,
+    )
     return cli_out or ""
 
 
@@ -281,11 +352,12 @@ def call_llm_json_array(
     timeout: int = 120,
     max_tokens: int = 8192,
     cli_cmd: Optional[str] = None,
+    allow_auto_agy: bool = False,
 ) -> Optional[List[Dict[str, Any]]]:
     """
     Try each configured OpenAI-compatible / localhost endpoint and parse JSON.
     If an endpoint returns malformed JSON, automatically falls back to the next
-    configured model/endpoint and finally to COMPANION_DREAM_CMD CLI if available.
+    configured model/endpoint and finally to COMPANION_DREAM_CMD CLI if enabled.
     Returns None only when all providers fail (distinct from valid empty []).
     """
     for c in _build_http_candidates():
@@ -306,7 +378,12 @@ def call_llm_json_array(
             return parsed
         print(f"[LLMClient] Malformed JSON from {c['model']}, trying next fallback...")
 
-    cli_out = _call_cli_fallback(f"{system_prompt}\n\n{user_prompt}", cli_cmd=cli_cmd, timeout=timeout)
+    cli_out = _call_cli_fallback(
+        f"{system_prompt}\n\n{user_prompt}",
+        cli_cmd=cli_cmd,
+        timeout=timeout,
+        allow_auto_agy=allow_auto_agy,
+    )
     if cli_out:
         return parse_llm_json_array(cli_out)
     return None

@@ -2,9 +2,9 @@
 """
 Cross-platform PreInvocation Working Memory Hook for Antigravity (v2.0.0 Legacy).
 1. Uses Antigravity stdin JSON protocol with invocationNum > 0 tool-loop debouncing.
-2. Auto-starts memory_daemon.py if port 8765 (or COMPANION_MEMORY_PORT) is not listening.
-3. Injects Layer 2A (Live State) + Layer 2B (Working Dossiers) on Turn 0 or when mtime changes.
-4. Injects per-turn Layer 3A (2-Hop Graph) + Layer 3B (Hybrid LanceDB) recall.
+2. Auto-starts memory_daemon.py if the configured local port (COMPANION_MEMORY_PORT) is not listening.
+3. Injects Live State and Working Dossiers on Turn 0 or when mtime changes.
+4. Injects per-turn 2-Hop Graph Context and Hybrid LanceDB Recall.
 5. Emits strict systemMessage + terminationBehavior JSON within a 44.5 KB budget.
 """
 
@@ -177,7 +177,7 @@ def fallback_disk_state_dashboard() -> str:
         nodes = raw.get("nodes", {})
         if not nodes:
             return ""
-        lines = ["### [Layer 2A: Live State & Project Registry (Disk Fallback)]"]
+        lines = ["### [Live State & Project Registry (Disk Fallback)]"]
         for nid, n in nodes.items():
             if n.get("status") == "archived":
                 continue
@@ -240,7 +240,7 @@ def main():
                 static_parts.append(state_dashboard)
             combined_dossiers = read_dossiers()
             if combined_dossiers:
-                static_parts.append("### [Layer 2B: Living Working Memory Dossiers]\n\n" + combined_dossiers)
+                static_parts.append("### [Working Profile Dossiers]\n\n" + combined_dossiers)
             try:
                 stamp_file.write_text(json.dumps({"fingerprint": fingerprint}), encoding="utf-8")
             except Exception:
@@ -252,7 +252,7 @@ def main():
 
         if subgraph_md:
             dynamic_sections.append(
-                "### [Layer 3A: Associative Property Graph Recall (Bi-Temporal 2-Hop Subgraph)]\n"
+                "### [Associative Graph Context]\n"
                 f"{subgraph_md}"
             )
 
@@ -266,12 +266,12 @@ def main():
                 date_tag = f" | {date_iso}" if date_iso else ""
                 hit_lines.append(f"- **[{category}{date_tag} | {score_pct}%]** {text}")
             dynamic_sections.append(
-                "### [Layer 3B: Deep Episodic Recall (Recency-Calibrated & Deduplicated LanceDB)]\n"
+                "### [Episodic Memory Recall]\n"
                 + "\n\n".join(hit_lines)
             )
         elif recall_data.get("_error") and not recall_data.get("_is_trivial", False):
             dynamic_sections.append(
-                "### ⚠️ [MEMORY LAYER WARNING: Layer 3B Deep Episodic Recall Degraded]\n"
+                "### [Local Memory Service Notice]\n"
                 f"Pre-invocation recall encountered an error (`{recall_data['_error']}`). "
                 "Run `python scripts/query_memory.py --diagnose` to verify the memory daemon."
             )

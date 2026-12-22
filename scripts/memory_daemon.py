@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Warm HTTP Memory Daemon for Marvin's Local Memory Plugin.
-Keeps LanceDB + FastEmbed + BiTemporalGraphEngine hot in RAM on 127.0.0.1:8765
+Keeps LanceDB + FastEmbed + BiTemporalGraphEngine hot in RAM on localhost
 (configurable via COMPANION_MEMORY_PORT) for fast local recall across all harnesses.
 """
 
@@ -53,7 +53,7 @@ async def security_middleware(request: web.Request, handler):
     allowed_hosts = {"127.0.0.1", f"127.0.0.1:{port}", "localhost", f"localhost:{port}"}
     if host not in allowed_hosts:
         return web.json_response({"error": "Forbidden host"}, status=403)
-    if "Origin" in request.headers or (request.headers.get("Sec-Fetch-Site") or "").lower() == "cross-site":
+    if "Origin" in request.headers or "Sec-Fetch-Site" in request.headers:
         return web.json_response({"error": "Cross-origin requests are not allowed"}, status=403)
     if request.method == "POST" and request.content_type != "application/json":
         return web.json_response({"error": "Content-Type must be application/json"}, status=415)
@@ -87,11 +87,12 @@ async def health_handler(request: web.Request):
         st = eng.stats()
         return web.json_response({
             "status": "healthy",
+            "version": "2.0.0",
             "service": "Marvin's Local Memory Plugin Daemon",
             "port": get_daemon_port(),
-            "memory_root": str(get_memory_root()),
+            "configured": True,
             "total_records": st["total_records"],
-            "graph": st["graph"],
+            "graph": {k: v for k, v in st["graph"].items() if k != "graph_path"},
             "uptime_seconds": round(time.time() - _started_at, 1),
         })
     except Exception:

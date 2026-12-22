@@ -44,9 +44,9 @@ def run_diagnose():
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=3.0) as resp:
             body = json.loads(resp.read().decode("utf-8"))
-            print(f"Warm Daemon : RUNNING on 127.0.0.1:{port} (HTTP {resp.status}, {body.get('total_records')} records)")
+            print(f"Warm Daemon : RUNNING on localhost:{port} (HTTP {resp.status}, {body.get('total_records')} records)")
     except Exception as e:
-        print(f"Warm Daemon : STOPPED or UNREACHABLE on 127.0.0.1:{port} ({e})")
+        print(f"Warm Daemon : STOPPED or UNREACHABLE on localhost:{port} ({e})")
 
 
 def main():
@@ -76,7 +76,7 @@ def main():
     parser.add_argument(
         "--include-global-transcripts",
         action="store_true",
-        help="Opt-in: also scan ~/.gemini/antigravity/brain transcripts during --dream",
+        help="Opt-in: also scan Antigravity session transcripts from your user profile during --dream",
     )
     parser.add_argument(
         "--all-history",

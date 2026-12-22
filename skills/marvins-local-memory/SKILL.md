@@ -1,22 +1,22 @@
 ---
 name: marvins-local-memory
-description: Gives AI companions and coding agents persistent long-term memory that grows across sessions, recalls past chats and preferences fast, and runs 100% locally with zero Docker or API keys via LanceDB, a Bi-Temporal Property Graph, warm HTTP daemon, and cross-harness MCP tools.
+description: Gives AI companions and coding agents persistent long-term memory that grows across sessions, recalls past chats and preferences fast, and runs 100% locally with zero Docker or required API keys via LanceDB, a Bi-Temporal Property Graph, warm local daemon, and cross-harness MCP tools.
 ---
 
-# Marvin's Local Memory Plugin
+# Marvin's Local Memory Plugin (v2.0.0 Legacy)
 
-A portable, container-free 3-tier memory architecture built for local AI agents on Windows, macOS, and Linux:
+A portable, container-free local memory architecture built for AI agents on Windows, macOS, and Linux:
 
-1. **Layer 2A (Bi-Temporal Property Graph):** Tracks live projects, phases, habits, wellness, preferences, and boundaries in `memory/graph/property_graph.json`, automatically retiring superseded phases (`active=False`).
-2. **Layer 2B (Living Working Memory Dossiers):** Curated human-readable markdown summaries in `memory/dossiers/*.md`.
-3. **Layer 3 (Episodic Bedrock):** Local 384d FastEmbed + LanceDB hybrid (vector + BM25) archive in `memory/lancedb/` with self-healing manifest refresh (`checkout_latest()` + auto-reopen).
+1. **Bi-Temporal Property Graph:** Tracks live projects, phases, habits, wellness, preferences, and boundaries in `memory/graph/property_graph.json`, automatically retiring superseded phases (`active=False`).
+2. **Living Working Memory Dossiers:** Curated human-readable markdown summaries in `memory/dossiers/*.md`.
+3. **Episodic Bedrock:** Local 384d FastEmbed + LanceDB hybrid (vector + BM25) archive in `memory/lancedb/` with self-healing manifest refresh (`checkout_latest()` + auto-reopen).
 
-## Available MCP Tools (Claude Code, Cursor, Codex, OpenClaw, Antigravity)
+## Available MCP Tools (Claude Code, Cursor, Codex, Windsurf, OpenClaw, Antigravity)
 - `deep_recall(query, limit=8, hops=2, include_historical=False)` — Unified State Dashboard + 2-hop graph subgraph + Top-K episodic LanceDB recall.
 - `search_memory(query, limit=8, category=None, mode="hybrid")` — Hybrid vector + BM25 search over indexed notes and conversations.
-- `get_state()` — Full Live State Dashboard and graph telemetry.
+- `get_state()` — Full Live State Dashboard and graph stats.
 - `set_state(entity_id, operation="UPDATE", name=None, category=None, phase=None, summary=None, next_step=None)` — Instant deterministic state transition.
-- `memory_health()` — Warm daemon health, record count, and active entity stats.
+- `memory_health()` — Local daemon health, record count, and active entity stats.
 
 ## CLI Reference (`scripts/query_memory.py`)
 ```sh
@@ -36,12 +36,13 @@ python scripts/query_memory.py --index ./notes --category knowledge
 python scripts/query_memory.py --compact
 python scripts/query_memory.py --diagnose
 
-# 6. Zero-API-Key Background Dream Consolidation
+# 6. Optional Background Dream Consolidation
 python scripts/query_memory.py --dream
 ```
 
-## Environment Variables
+## Optional Environment Variables
 - `COMPANION_MEMORY_DIR` — Override memory storage folder (defaults to `./memory`).
-- `COMPANION_MEMORY_PORT` — Override warm daemon port (defaults to `8765`).
-- `COMPANION_DREAM_CMD` — Override CLI command for Dream Consolidation (defaults to `agy --disable-slash-commands -p`; can be set to `claude -p` or a local `ollama run ...` command).
-- `COMPANION_DREAM_SCAN_GLOBAL_TRANSCRIPTS` — Set to `1` to opt into scanning `~/.gemini/antigravity/brain` transcripts during `--dream` (off by default; project-local `memory/inbox/*.md` is always scanned).
+- `COMPANION_MEMORY_PORT` — Override local daemon port.
+- `COMPANION_LLM_BASE_URL` / `COMPANION_LLM_MODEL` / `COMPANION_LLM_API_KEY` — Optional `localhost` or `https://` OpenAI-compatible model endpoint for `--dream`.
+- `COMPANION_DREAM_CMD` — Optional local CLI command for Dream Consolidation.
+- `COMPANION_DREAM_SCAN_GLOBAL_TRANSCRIPTS` — Set to `1` to opt into scanning Antigravity session transcripts from your user profile during `--dream`.
