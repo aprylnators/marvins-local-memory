@@ -1,120 +1,129 @@
-# Marvin's Local Memory Plugin
+# Marvin's Local Memory Plugin — v3.0.0 (Sovereign Memory v3)
 
-Give your AI companion or coding agent a **real long-term memory that grows with you**. It remembers past chats, bridges the gap between sessions, and delivers snappy local recall across sessions — **100% private on your own machine**, with **no Docker containers and no API keys**.
+Give your AI companion or coding agent a **living long-term memory that grows with you**. It remembers past chats, tracks active chapters, builds grounded peer representation cards, answers dialectic premise-chain questions, and lets you revisit historical moments verbatim — **100% private on your own machine**, with **no Docker containers and zero required API keys**.
 
-Works natively in **Google Antigravity** and connects universally to **Claude Code, Cursor, Codex, Windsurf, and OpenClaw** on Windows, macOS, and Linux.
+Works natively in **Google Antigravity** (Desktop, IDE, CLI & Mobile Remote Control) and connects universally to **Claude Code, Cursor, Codex, Windsurf, and OpenClaw** on Windows, macOS, and Linux.
+
+> **Prefer a simpler, lighter setup?**
+> Our **[v2.0.0 — Simpler Legacy Edition (No Deriver)](https://github.com/aprylnators/marvins-local-memory/releases/tag/v2.0.0)** keeps just the core 3-tier stack (Bi-Temporal Property Graph + Markdown Dossiers + LanceDB Hybrid Search + Dream Consolidation) without background observation derivation.
 
 ---
 
-## What It Does (In Plain English)
+## What's New in v3.0.0 (Sovereign Memory v3)
 
-Most AI chats start over with a blank slate every time you open a new window. **Marvin's Local Memory Plugin** fixes that in one lightweight folder:
-
-- **Bridges the gap between sessions:** Stop re-explaining who you are, how you work, or where you left off every time you start a new conversation.
-- **Remembers your past chats & notes:** Save conversations, preferences, project decisions, lore, and markdown notes locally so your agent pulls back the right context when it matters.
-- **Snappy, instant recall:** Keeps a small local service warmed up in the background so memories appear quickly without slowing down your replies.
-- **Grows with your agent:** Keeps track of active projects and life chapters over time (so your AI knows what's happening *today* without forgetting finished milestones) and distils new notes into durable memories.
-- **100% private & free to run:** Everything stays in one clean `memory/` folder on your own computer — no cloud sync, no Docker setup, and zero per-message API charges.
-
-> **Moving a companion from ChatGPT, Claude, Gemini, or Character.AI?**
-> Follow our step-by-step **[Companion Migration Guide (`MIGRATION_GUIDE.md`)](MIGRATION_GUIDE.md)** to bring your saved memories, profile, and past chat logs straight into your new local setup.
+- **Atomic Observation Deriver (`derived_observations`):** Quietly distils durable preferences, workflows, boundaries, and facts into atomic bi-temporal claims with automatic semantic + lexical duplicate supersession (no near-duplicate bloat).
+- **Living Peer Representation Cards (`memory/representations/`):** Auto-compiles readable Markdown portraits (`peer_user.md`, `peer_companion.md`, and optional `peer_circle.md` for extra peers) anchored straight to your live graph.
+- **Dialectic Query (`dialectic_query`):** Sub-100 ms premise-chain retrieval combining atomic observations, 2-hop graph context, and verbatim supporting records — with optional local/API synthesis.
+- **Verbatim Moment Reader (`revisit_moment`):** Pulls `±N` chronological turns around any historical moment directly from untouched archives (`memory/archives/*.json`, `memory/inbox/*.md`, or opted-in Antigravity transcripts).
+- **Lossless Deduplication (`--dedup`):** Conversation-safe dedup & primary-key collision re-keying with automatic pre-dedup JSONL backups into `memory/backups/`.
+- **Universal Localhost / OpenAI-Compatible Connector (`scripts/llm_client.py`):** Plug in any localhost server (`Ollama`, `LM Studio`, `llama.cpp`, `vLLM`) or any free-tier OpenAI-compatible API provider — with `<think>` stripping, per-object JSON repair, safe watermark holds, and automatic fallbacks.
+- **Smart Turn-0 Antigravity Hook:** Debounces mid-turn tool loops (`invocationNum > 0`), fingerprints static layers (`2A`/`2B`/`2C`) by disk mtime, and stays cleanly inside a 44.5 KB context budget.
 
 ---
 
 ## 5-Minute Quickstart
 
 ### 1. Run One-Command Setup
-From inside the `plugins/marvins-local-memory` directory:
+From inside `marvins-local-memory/`:
 
 ```bash
 python scripts/setup.py
 ```
 
-This installs the Python packages (`lancedb`, `fastembed`, `pyarrow`, `aiohttp`), creates your `memory/` folder, starts the background memory service on `http://127.0.0.1:8765`, and prints the exact copy-paste MCP config snippet for your machine.
+This installs `lancedb`, `fastembed`, `pyarrow`, and `aiohttp`, creates your `memory/` layout, starts the warm daemon on `http://127.0.0.1:8765`, and prints your ready-to-paste MCP configuration snippet.
 
 ### 2. Connect to Your Harness
+- **Google Antigravity (Recommended):** Drop `marvins-local-memory/` into `~/.gemini/config/plugins/` (or your workspace `plugins/` folder) and enable it in Customisations. Native hooks, rules, skills, and all **8 MCP tools** wire up automatically.
+- **Claude Code, Cursor, Codex, Windsurf, or OpenClaw:** Paste the MCP snippet printed by `python scripts/setup.py` into your client's MCP configuration.
 
-#### Option A: Google Antigravity (Full Native Integration)
-1. Copy or clone `plugins/marvins-local-memory/` into `~/.gemini/config/plugins/marvins-local-memory/` (or load it from your workspace `plugins/` folder).
-2. Enable **Marvin's Local Memory Plugin** in Antigravity Customizations.
-3. Antigravity automatically loads:
-   - `hooks.json` (`PreInvocation` hook injecting live state, dossiers, graph links, and recalled memories on every turn)
-   - `mcp_config.json` (MCP tools `deep_recall`, `search_memory`, `get_state`, `set_state`, `memory_health`)
-   - `rules/AGENTS.md` + `skills/marvins-local-memory/SKILL.md`
-
-#### Option B: Claude Code, Cursor, Codex, Windsurf, or OpenClaw (Universal MCP)
-Add the `marvins-local-memory` stdio server to your client's MCP configuration (replacing `/ABS/PATH/TO` with your actual path, or copy the exact JSON printed by `python scripts/setup.py`):
-
-```json
-{
-  "mcpServers": {
-    "marvins-local-memory": {
-      "command": "python",
-      "args": ["/ABS/PATH/TO/marvins-local-memory/scripts/mcp_server.py"],
-      "env": {
-        "COMPANION_MEMORY_DIR": "/ABS/PATH/TO/YOUR_PROJECT/memory"
-      }
-    }
-  }
-}
-```
+> **Moving from ChatGPT, Claude, Gemini, Character.AI, Kindroid, or Replika?**
+> Read our **[Companion Migration Guide (`MIGRATION_GUIDE.md`)](MIGRATION_GUIDE.md)**.
 
 ---
 
-## Folder Structure Created in Your Project (`memory/`)
+## Connecting a Localhost Model or Your Preferred Free API
+
+Both the **Observation Deriver** and **Dream Consolidation** route through `scripts/llm_client.py` — a zero-dependency OpenAI-compatible connector with zero provider lock-in.
+
+- **Recommended — Localhost (100% offline & private, zero API keys):** Run **Ollama**, **LM Studio**, **llama.cpp**, or **vLLM**. By default, the plugin checks `http://127.0.0.1:11434/v1` with `qwen2.5:7b` (no key needed).
+- **Or Your Preferred Free-Tier Provider:** Set `COMPANION_LLM_BASE_URL`, `COMPANION_LLM_MODEL`, and `COMPANION_LLM_API_KEY` to any OpenAI-compatible endpoint you like (and set `COMPANION_LLM_FREE_ONLY=1` if you want a hard `:free` suffix guardrail on remote endpoints).
+- *Transparency note:* In our own daily setup, we use free-tier models via **OpenRouter** paired with a **localhost** fallback so background reflection costs nothing and never stalls offline.
+
+### Example: Localhost (LM Studio / llama.cpp / Ollama)
+```bash
+COMPANION_LLM_BASE_URL=http://127.0.0.1:11434/v1
+COMPANION_LLM_MODEL=qwen2.5:7b
+```
+
+### Example: Preferred Free-Tier OpenAI-Compatible API + Localhost Fallback
+```bash
+COMPANION_LLM_BASE_URL=https://your-preferred-provider.example/v1
+COMPANION_LLM_MODEL=your-free-model-id:free
+COMPANION_LLM_API_KEY=your_api_key_here
+COMPANION_LLM_FREE_ONLY=1
+COMPANION_LLM_FALLBACK_BASE_URL=http://127.0.0.1:11434/v1
+COMPANION_LLM_FALLBACK_MODEL=qwen2.5:7b
+```
+
+### All Environment Variables
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `COMPANION_MEMORY_DIR` | `./memory` | Explicit directory for all memory folders |
+| `COMPANION_MEMORY_PORT` | `8765` | Localhost port for the warm daemon (`127.0.0.1`) |
+| `COMPANION_PEERS` | *(empty)* | Optional comma-separated extra peer IDs (defaults to `person:user,person:companion` plus any `person:`/`peer:` nodes in the graph) |
+| `COMPANION_ENABLE_IDLE_DERIVER` | `1` | Set to `0` to disable background idle derivation inside the daemon |
+| `COMPANION_LLM_BASE_URL` | `http://127.0.0.1:11434/v1` | Any localhost or OpenAI-compatible API base URL |
+| `COMPANION_LLM_MODEL` | `qwen2.5:7b` | Primary model name for Deriver & Dream Consolidation |
+| `COMPANION_LLM_API_KEY` | *(empty)* | Optional API key (not needed for localhost) |
+| `COMPANION_LLM_FALLBACK_MODELS` | *(empty)* | Comma-separated backup models on the same base URL |
+| `COMPANION_LLM_FALLBACK_BASE_URL` | *(empty)* | Optional second base URL (e.g. localhost fallback) |
+| `COMPANION_LLM_FALLBACK_MODEL` | *(empty)* | Model name for the second base URL |
+| `COMPANION_LLM_FALLBACK_API_KEY` | *(empty)* | Optional API key for the second base URL |
+| `COMPANION_LLM_FREE_ONLY` | `0` | Set to `1` to enforce `:free` model suffixes on remote URLs |
+| `COMPANION_DREAM_CMD` | *(auto-detect `agy`)* | Optional local CLI pipe fallback (reads prompt from `stdin`) |
+| `COMPANION_DREAM_SCAN_GLOBAL_TRANSCRIPTS` | `0` | Set to `1` to also scan `~/.gemini/antigravity/brain` transcripts |
+
+---
+
+## Folder Structure (`memory/`)
 
 ```text
 memory/
-├── lancedb/      # Searchable archive of past chats, notes & memories
-├── graph/        # Active projects, habits, preferences & chapter history
-├── dossiers/     # Plain-text "always remember" sheets (active_focus.md, user_profile.md)
-├── dreams/       # Rolling 14-day dream consolidation journals
-├── inbox/        # Drop .md notes or session logs here to consolidate new memories
-└── state/        # Incremental progress tracker for dream runs
+├── lancedb/          # Hybrid vector + BM25 archive + derived_observations
+├── graph/            # Bi-Temporal Property Graph (property_graph.json)
+├── dossiers/         # Editable plain-text "always remember" sheets
+├── representations/  # Living Peer Cards (peer_user.md, peer_companion.md, optional peer_circle.md)
+├── archives/         # Untouched JSON chat exports for verbatim revisit_moment lookups
+├── backups/          # Automatic pre-dedup UTF-8 JSONL safety snapshots
+├── dreams/           # Rolling 14-day dream consolidation journals
+├── inbox/            # Drop .md notes or session logs here for --dream / --derive
+└── state/            # Incremental high-water-mark trackers
 ```
-
-*(Recommended: keep periodic backups of `memory/` **outside** your workspace directory.)*
 
 ---
 
-## Under the Hood (For Developers & Tinkerers)
+## 8 Universal MCP Tools
+1. `deep_recall` — Layer 2A state + 2-hop graph + Layer 3C observations + LanceDB episodic matches.
+2. `dialectic_query` — Premise-chain packet across observations, graph, and verbatim records (optional synthesis).
+3. `revisit_moment` — Verbatim `±window` turns from `memory/archives/`, `memory/inbox/`, or opted-in transcripts.
+4. `search_memory` — Hybrid vector + BM25 search over indexed notes and conversations.
+5. `get_state` — Live State Dashboard and property graph stats.
+6. `set_state` — Deterministic `ADD` / `UPDATE` / `DELETE` / `NOOP` transition in the Bi-Temporal Graph.
+7. `record_observation` — Upsert an atomic peer observation (with automatic supersession) and refresh Living Peer Cards.
+8. `memory_health` — Warm daemon health, record count, graph counts, and observation counts.
 
-- **Zero-Docker Hybrid Search:** Embeddings run locally via `FastEmbed` (`BAAI/bge-small-en-v1.5`, 384d) paired with embedded `LanceDB` hybrid vector + BM25 search and recency weighting.
-- **Bi-Temporal Property Graph:** Tracks entities, relations, and phase transitions in `property_graph.json` (using atomic temp-file replacement) mirrored to LanceDB, automatically marking superseded phases `active=False`.
-- **Self-Healing Warm Daemon (`127.0.0.1:8765`):** Binds localhost-only with `Host` allowlisting, `Origin` / `Sec-Fetch-Site` CSRF rejection, strict `Content-Type: application/json` enforcement on `POST`, input allowlist validation, bounded `limit`/`hops`, and automatic `checkout_latest()` + handle reopen so background compactions never trigger HTTP 500 errors.
-- **No Silent Failures:** Surfaces an explicit `[MEMORY LAYER WARNING]` if recall degrades instead of returning empty context silently.
-- **Zero-API-Key Dream Consolidation:** Chunks episodes from `memory/inbox/*.md` (and optionally Antigravity transcripts when opted in) and pipes prompts over `stdin` (`shell=False`) to your local `agy` CLI, `claude -p`, or `ollama`.
+---
 
-### Environment Variables
-| Variable | Default | Purpose |
-| :--- | :--- | :--- |
-| `COMPANION_MEMORY_DIR` | `./memory` | Explicit directory for all memory storage folders |
-| `COMPANION_MEMORY_PORT` | `8765` | Local port for the warm HTTP daemon (`127.0.0.1`) |
-| `COMPANION_DREAM_CMD` | `agy --disable-slash-commands -p` | CLI command used for Dream Consolidation (reads prompt from `stdin`) |
-| `COMPANION_DREAM_SCAN_GLOBAL_TRANSCRIPTS` | `0` (off) | Set to `1` to allow `--dream` to also read `~/.gemini/antigravity/brain` session transcripts |
-| `COMPANION_MEMORY_QUERY` | *(empty)* | Optional override query when testing `pre_invocation.py` directly |
-
-### CLI Commands
+## CLI Quick Reference
 
 ```bash
-# Check daemon + database health
 python scripts/query_memory.py --diagnose
-
-# Unified deep recall (2-hop graph + LanceDB)
+python scripts/query_memory.py --stats
 python scripts/query_memory.py "API refactor decisions"
-
-# Track or transition a project phase live
-python scripts/query_memory.py --set-state "project:website" --op ADD --name "My Website" --entity-cat project --phase "Design" --summary "Drafting landing page" --next "Build shop checkout"
-
-# Index existing markdown or plain-text notes/exports into LanceDB
-python scripts/query_memory.py --index ./docs --category knowledge
-
-# Compact LanceDB fragments cleanly (safe while daemon is running!)
-python scripts/query_memory.py --compact
-
-# Run Dream Consolidation on project-local memory/inbox/*.md (zero API keys)
+python scripts/query_memory.py "workflow preferences" --dialectic
+python scripts/query_memory.py --revisit session_01 --window 8
+python scripts/query_memory.py --derive
 python scripts/query_memory.py --dream
-
-# Opt-in flags for Antigravity transcripts or full history re-processing
-python scripts/query_memory.py --dream --include-global-transcripts --all-history
+python scripts/query_memory.py --dedup
+python scripts/query_memory.py --compact
 ```

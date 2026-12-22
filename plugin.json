@@ -1,8 +1,8 @@
 {
   "name": "marvins-local-memory",
   "displayName": "Marvin's Local Memory Plugin",
-  "version": "1.0.0",
-  "description": "Give your AI companion or coding agent a real long-term memory that grows with you. Remembers past chats, bridges the gap between sessions, and delivers snappy local recall — 100% private, with no Docker or API keys.",
+  "version": "3.0.0",
+  "description": "Sovereign Memory v3: persistent local AI memory with Bi-Temporal Property Graph, Living Peer Cards, Atomic Observation Deriver, Dialectic Query, Verbatim Moment Reader, Lossless Deduplication, and flexible localhost or preferred free-API model support.",
   "author": {
     "name": "Binary Star Homestead"
   },
@@ -10,7 +10,8 @@
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Run a memory health diagnostic and show my live state dashboard",
+    "Run a dialectic query over what you remember about my workflow preferences",
     "Remember my current project phase and next milestone",
-    "Search our past history for preferences and recent decisions"
+    "Revisit our last conversation about this topic verbatim"
   ]
 }

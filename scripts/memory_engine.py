@@ -18,6 +18,7 @@ import lancedb
 import pyarrow as pa
 from fastembed import TextEmbedding
 
+from deriver_engine import DeriverEngine, _list_tables_safe
 from graph_memory import BiTemporalGraphEngine
 from paths import get_dossiers_dir, get_graph_path, get_lancedb_dir
 
@@ -89,6 +90,13 @@ class LanceMemoryEngine:
             graph_path=graph_path or get_graph_path(),
             dossiers_dir=dossiers_dir or get_dossiers_dir(),
         )
+        self.deriver = DeriverEngine(
+            lancedb_conn=self.db,
+            embed_fn=self._embed,
+            embedding_dim=self.embedding_dim,
+            graph=self.graph,
+            memory_search_fn=self.search,
+        )
 
     def _init_tables(self):
         schema = pa.schema([
@@ -100,7 +108,7 @@ class LanceMemoryEngine:
             pa.field("timestamp", pa.float64()),
             pa.field("metadata_json", pa.string()),
         ])
-        if "companion_memory" not in self.db.table_names():
+        if "companion_memory" not in _list_tables_safe(self.db):
             self.table = self.db.create_table("companion_memory", schema=schema)
         else:
             self.table = self.db.open_table("companion_memory")
@@ -133,6 +141,11 @@ class LanceMemoryEngine:
         if not text.strip():
             return
         self._refresh_table(force_reopen=False)
+        safe_id = chunk_id.replace("'", "''")
+        try:
+            self.table.delete(f"id = '{safe_id}'")
+        except Exception:
+            pass
         vector = self._embed([text])[0]
         record = [{
             "id": chunk_id,
@@ -203,6 +216,10 @@ class LanceMemoryEngine:
     def compact_table(self) -> Dict[str, Any]:
         self._refresh_table(force_reopen=True)
         self.table.optimize(cleanup_older_than=timedelta(seconds=0), delete_unverified=True)
+        if hasattr(self, "graph") and hasattr(self.graph, "compact_lance_mirrors"):
+            self.graph.compact_lance_mirrors()
+        if hasattr(self, "deriver"):
+            self.deriver.compact()
         return self.stats()
 
     @staticmethod
@@ -339,6 +356,11 @@ class LanceMemoryEngine:
             recency_weight=0.18,
             deduplicate=True,
         )
+        obs_hits = (
+            self.deriver.search_observations(query=query, limit=6, active_only=not include_historical)
+            if hasattr(self, "deriver")
+            else []
+        )
         state_dashboard = self.graph.format_state_dashboard()
         elapsed_ms = round((time.time() - t0) * 1000.0, 1)
         return {
@@ -346,6 +368,7 @@ class LanceMemoryEngine:
             "latency_ms": elapsed_ms,
             "state_dashboard": state_dashboard,
             "subgraph": subgraph,
+            "observations": obs_hits,
             "results": episodic_hits,
         }
 
@@ -353,8 +376,11 @@ class LanceMemoryEngine:
         self._refresh_table(force_reopen=False)
         total_rows = len(self.table)
         g_stats = self.graph.stats()
+        d_stats = self.deriver.stats() if hasattr(self, "deriver") else {}
         return {
             "total_records": total_rows,
             "db_path": os.path.abspath(self.db_path),
+            "dimensions": self.embedding_dim,
             "graph": g_stats,
+            "derived_observations": d_stats,
         }

@@ -145,6 +145,8 @@ If `--diagnose` shows `Warm Daemon : RUNNING` and your test query pulls up the r
 
 Once you're settled in, keeping memories fresh is effortless:
 
-- **New notes & session highlights:** Drop `.md` reflections or exported logs into `memory/inbox/` and run `python scripts/query_memory.py --dream` (or `python scripts/query_memory.py --index memory/inbox --category journal` for instant raw indexing).
+- **New notes & session highlights:** Drop `.md` reflections or exported logs into `memory/inbox/` and run `python scripts/query_memory.py --dream` (or `--derive` in v3.0.0 to refresh your Living Peer Representation cards in `memory/representations/`).
+- **Untouched raw archives (v3.0.0):** Optionally drop JSON conversation exports (`[{"id": "...", "session_name": "...", "speaker": "...", "content": "...", "created_at": "..."}]`) into `memory/archives/` so `revisit_moment` can pull verbatim before/after turns anytime.
+- **Model connection:** Defaults to localhost (`http://127.0.0.1:11434/v1`, zero API keys), or point `COMPANION_LLM_BASE_URL`, `COMPANION_LLM_MODEL`, and `COMPANION_LLM_API_KEY` at free-tier models from your preferred OpenAI-compatible provider. *(In our own setup, we use free-tier models via OpenRouter with a localhost fallback.)*
 - **Antigravity cross-session transcripts (opt-in):** Dream consolidation scans project-local `memory/inbox/*.md` by default so other workspaces stay separate. If you're on Antigravity and want `--dream` to also read your `~/.gemini/antigravity/brain` session transcripts, set `COMPANION_DREAM_SCAN_GLOBAL_TRANSCRIPTS=1` or pass `--include-global-transcripts`.
 - **Keep backups safe:** Back up your `memory/` folder periodically to a location **outside** your coding workspace (such as an external drive or personal cloud backup).

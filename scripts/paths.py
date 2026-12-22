@@ -1,5 +1,5 @@
 """
-Path and configuration resolution for Marvin's Local Memory Plugin.
+Path and configuration resolution for Marvin's Local Memory Plugin (v3.0.0).
 Works across Windows, macOS, and Linux, and respects COMPANION_MEMORY_DIR / COMPANION_MEMORY_PORT.
 """
 
@@ -30,6 +30,18 @@ def get_dossiers_dir() -> Path:
     return get_memory_root() / "dossiers"
 
 
+def get_representations_dir() -> Path:
+    return get_memory_root() / "representations"
+
+
+def get_archives_dir() -> Path:
+    return get_memory_root() / "archives"
+
+
+def get_backups_dir() -> Path:
+    return get_memory_root() / "backups"
+
+
 def get_dreams_dir() -> Path:
     return get_memory_root() / "dreams"
 
@@ -56,6 +68,9 @@ def ensure_memory_layout() -> Path:
         get_lancedb_dir(),
         get_graph_path().parent,
         get_dossiers_dir(),
+        get_representations_dir(),
+        get_archives_dir(),
+        get_backups_dir(),
         get_dreams_dir(),
         get_inbox_dir(),
         get_state_dir(),

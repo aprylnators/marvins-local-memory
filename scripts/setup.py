@@ -122,7 +122,9 @@ def main():
         }
     }
     import json
-    print(f"[setup] Ready! Unified memory folder initialized at: {root}")
+    print(f"[setup] Ready! Sovereign Memory v3 folder initialized at: {root}")
+    print("\n[setup] Optional LLM config for Deriver & Dream Consolidation (defaults to localhost http://127.0.0.1:11434/v1):")
+    print("  COMPANION_LLM_BASE_URL, COMPANION_LLM_MODEL, COMPANION_LLM_API_KEY (optional), COMPANION_LLM_FREE_ONLY=1")
     print("\n[setup] Universal MCP config snippet (Claude Code / Cursor / Codex / OpenClaw):")
     print(json.dumps(mcp_snippet, indent=2))
 

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-Unified CLI for Marvin's Local Memory Plugin.
+Unified CLI for Marvin's Local Memory Plugin (v3.0.0 — Sovereign Memory v3).
 Supports hybrid recall, 2-hop graph traversal, mid-chat --set-state transitions,
-markdown indexing, compaction, dream consolidation, and health diagnostics.
+dialectic queries, verbatim moment reader, incremental observation derivation,
+lossless deduplication, markdown indexing, compaction, dream consolidation, and diagnostics.
 """
 
 import argparse
 import io
 import json
-import os
 import sys
 import urllib.request
 from pathlib import Path
@@ -20,6 +20,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from deduplicate import run_lossless_dedup
 from dream_engine import DreamEngine
 from memory_engine import LanceMemoryEngine
 from paths import ensure_memory_layout, get_daemon_port, get_lancedb_dir, get_memory_root
@@ -29,28 +30,30 @@ def run_diagnose():
     port = get_daemon_port()
     root = get_memory_root()
     print("=" * 68)
-    print("MARVIN'S LOCAL MEMORY PLUGIN - HEALTH DIAGNOSTIC")
+    print("MARVIN'S LOCAL MEMORY PLUGIN v3.0.0 - HEALTH DIAGNOSTIC")
     print("=" * 68)
     print(f"Memory Root : {root}")
-    for sub in ("lancedb", "graph", "dossiers", "dreams", "inbox", "state"):
+    for sub in ("lancedb", "graph", "dossiers", "representations", "archives", "backups", "dreams", "inbox", "state"):
         p = root / sub
-        print(f"  memory/{sub:<8}: {'OK' if p.exists() else 'MISSING'}")
+        print(f"  memory/{sub:<15}: {'OK' if p.exists() else 'MISSING'}")
 
     engine = LanceMemoryEngine(db_path=str(get_lancedb_dir()))
     st = engine.stats()
+    d = st.get("derived_observations", {})
     print(f"LanceDB Rows: {st['total_records']}")
     print(f"Graph Nodes : {st['graph'].get('active_nodes', 0)} active | {st['graph'].get('active_edges', 0)} active edges")
+    print(f"Observations: {d.get('active_observations', 0)} active | {d.get('superseded_observations', 0)} superseded")
 
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=3.0) as resp:
             body = json.loads(resp.read().decode("utf-8"))
-            print(f"Warm Daemon : RUNNING on 127.0.0.1:{port} (HTTP {resp.status}, {body.get('total_records')} records)")
+            print(f"Warm Daemon : RUNNING on 127.0.0.1:{port} (HTTP {resp.status}, v{body.get('version', '?')}, {body.get('total_records')} records)")
     except Exception as e:
         print(f"Warm Daemon : STOPPED or UNREACHABLE on 127.0.0.1:{port} ({e})")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Marvin's Local Memory Plugin CLI")
+    parser = argparse.ArgumentParser(description="Marvin's Local Memory Plugin v3.0.0 CLI")
     parser.add_argument("query", type=str, nargs="?", default="", help="Natural language search query")
     parser.add_argument("--mode", "-m", choices=["hybrid", "vector", "fts"], default="hybrid")
     parser.add_argument("--limit", "-n", type=int, default=8)
@@ -69,20 +72,20 @@ def main():
     parser.add_argument("--next", dest="next_step", type=str, default=None)
     parser.add_argument("--rel", action="append", default=[], help="Relation in format RELATION:target_id[:context]")
 
+    parser.add_argument("--dialectic", action="store_true", help="Run premise-chain dialectic query")
+    parser.add_argument("--synthesize", action="store_true", help="Synthesise dialectic packet via configured LLM")
+    parser.add_argument("--revisit", type=str, default=None, metavar="SOURCE_OR_ID", help="Read verbatim +-window turns around a historical moment")
+    parser.add_argument("--window", type=int, default=8)
+    parser.add_argument("--derive", action="store_true", help="Run incremental observation derivation & refresh peer cards")
+    parser.add_argument("--dedup", action="store_true", help="Run conversation-safe lossless deduplication (with automatic JSONL backup)")
+    parser.add_argument("--stats", action="store_true", help="Print JSON statistics")
+
     parser.add_argument("--index", type=str, default=None, help="Index a markdown/text file or folder into LanceDB")
     parser.add_argument("--compact", action="store_true", help="Compact and prune old LanceDB fragments")
     parser.add_argument("--reindex-fts", action="store_true", help="Rebuild BM25 FTS index")
-    parser.add_argument("--dream", action="store_true", help="Run zero-API-key Dream Consolidation")
-    parser.add_argument(
-        "--include-global-transcripts",
-        action="store_true",
-        help="Opt-in: also scan ~/.gemini/antigravity/brain transcripts during --dream",
-    )
-    parser.add_argument(
-        "--all-history",
-        action="store_true",
-        help="Re-process all eligible notes/transcripts from epoch 0 during --dream",
-    )
+    parser.add_argument("--dream", action="store_true", help="Run Dream Consolidation")
+    parser.add_argument("--include-global-transcripts", action="store_true")
+    parser.add_argument("--all-history", action="store_true")
     parser.add_argument("--diagnose", action="store_true", help="Run full health diagnostic")
 
     args = parser.parse_args()
@@ -93,6 +96,44 @@ def main():
         return
 
     engine = LanceMemoryEngine(db_path=str(get_lancedb_dir()))
+
+    if args.stats:
+        print(json.dumps(engine.stats(), indent=2))
+        return
+
+    if args.dedup:
+        res = run_lossless_dedup(engine)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return
+
+    if args.derive:
+        res = engine.deriver.run_incremental_derivation(
+            min_new_turns=1,
+            max_episodes=5,
+            include_global_transcripts=True if args.include_global_transcripts else None,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return
+
+    if args.revisit is not None:
+        res = engine.deriver.revisit_moment(source_or_id=args.revisit, query=args.query, window=args.window)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return
+
+    if args.dialectic:
+        if not args.query:
+            print("Please provide a query string with --dialectic.")
+            return
+        res = engine.deriver.dialectic_query(
+            query=args.query,
+            limit=args.limit,
+            include_superseded=args.historical,
+            synthesize=args.synthesize,
+        )
+        print(res.get("dialectic_packet", ""))
+        if res.get("synthesized_answer"):
+            print("\n[Synthesised Answer]\n" + res["synthesized_answer"])
+        return
 
     if args.index:
         target = Path(args.index)
@@ -166,6 +207,11 @@ def main():
     recall = engine.deep_recall(query=args.query, limit=args.limit, hops=args.hops, include_historical=args.historical)
     if recall["subgraph"].get("subgraph_markdown"):
         print(recall["subgraph"]["subgraph_markdown"])
+        print("-" * 68)
+    if recall.get("observations"):
+        print("[Derived Observations]")
+        for o in recall["observations"]:
+            print(f"- [{o['observation_type'].upper()} | {o['subject_peer']}] {o['claim']}")
         print("-" * 68)
     for i, r in enumerate(recall["results"], 1):
         print(f"#{i} [{r['category'].upper()} | {r['date_iso']} | {int(r['score'] * 100)}%] ({r['source']})")
