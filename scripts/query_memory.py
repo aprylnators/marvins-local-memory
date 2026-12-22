@@ -47,9 +47,9 @@ def run_diagnose():
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=3.0) as resp:
             body = json.loads(resp.read().decode("utf-8"))
-            print(f"Warm Daemon : RUNNING on 127.0.0.1:{port} (HTTP {resp.status}, v{body.get('version', '?')}, {body.get('total_records')} records)")
+            print(f"Warm Daemon : RUNNING on localhost:{port} (HTTP {resp.status}, v{body.get('version', '?')}, {body.get('total_records')} records)")
     except Exception as e:
-        print(f"Warm Daemon : STOPPED or UNREACHABLE on 127.0.0.1:{port} ({e})")
+        print(f"Warm Daemon : STOPPED or UNREACHABLE on localhost:{port} ({e})")
 
 
 def main():
@@ -111,6 +111,7 @@ def main():
             min_new_turns=1,
             max_episodes=5,
             include_global_transcripts=True if args.include_global_transcripts else None,
+            allow_auto_agy=True,
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
         return

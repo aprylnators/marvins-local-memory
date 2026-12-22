@@ -3,7 +3,7 @@
 One-Command Cross-Platform Setup for Marvin's Local Memory Plugin.
 1. Installs missing Python dependencies from requirements.txt (unless --skip-install).
 2. Creates memory/ directory layout and starter dossier templates (if absent).
-3. Starts the warm daemon on 127.0.0.1:8765 (or COMPANION_MEMORY_PORT) and verifies health.
+3. Starts the warm daemon on localhost (COMPANION_MEMORY_PORT) and verifies health.
 """
 
 import argparse
@@ -92,7 +92,7 @@ def start_daemon():
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=1.5) as r:
                 if r.status == 200:
-                    print(f"[setup] Warm daemon healthy on http://127.0.0.1:{port}")
+                    print(f"[setup] Warm daemon healthy on http://localhost:{port}")
                     return
         except Exception:
             time.sleep(0.5)
@@ -123,9 +123,12 @@ def main():
     }
     import json
     print(f"[setup] Ready! Sovereign Memory v3 folder initialized at: {root}")
-    print("\n[setup] Optional LLM config for Deriver & Dream Consolidation (defaults to localhost http://127.0.0.1:11434/v1):")
-    print("  COMPANION_LLM_BASE_URL, COMPANION_LLM_MODEL, COMPANION_LLM_API_KEY (optional), COMPANION_LLM_FREE_ONLY=1")
-    print("\n[setup] Universal MCP config snippet (Claude Code / Cursor / Codex / OpenClaw):")
+    print("\n[setup] Next steps:")
+    print("  1. Open memory/dossiers/user_profile.md in any text editor to add your profile notes.")
+    print("  2. Or follow MIGRATION_GUIDE.md to import saved memories and chat logs.")
+    print("  3. Core memory works right away with zero API keys required.")
+    print("     (Optional reflection/derivation can be connected later via a local model app or free-tier API — see README.md.)")
+    print("\n[setup] Universal MCP config snippet (Claude Code / Cursor / Codex / Windsurf / OpenClaw):")
     print(json.dumps(mcp_snippet, indent=2))
 
 

@@ -620,7 +620,7 @@ class BiTemporalGraphEngine:
         active_nodes = [n for n in self.nodes.values() if n.get("status") != "archived"]
         if not active_nodes:
             return (
-                "### [Layer 2A: Live State & Project Registry]\n"
+                "### [Live State & Project Registry]\n"
                 "*No active tracked entities yet. Use `query_memory.py --set-state` or MCP `set_state` to track projects, habits, preferences, or boundaries.*"
             )
 
@@ -638,7 +638,7 @@ class BiTemporalGraphEngine:
             cat = (node.get("category") or "project").lower()
             grouped.setdefault(cat, []).append(node)
 
-        lines = ["### [Layer 2A: Live State & Project Registry]"]
+        lines = ["### [Live State & Project Registry]"]
         ordered_cats = [c for c in domain_labels if c in grouped] + sorted(c for c in grouped if c not in domain_labels)
         for cat in ordered_cats:
             items = sorted(grouped[cat], key=lambda x: x.get("updated_at", 0.0), reverse=True)

@@ -2,7 +2,7 @@
 """
 Warm HTTP Memory Daemon for Marvin's Local Memory Plugin (v3.0.0 — Sovereign Memory v3).
 Keeps LanceDB + FastEmbed + BiTemporalGraphEngine + DeriverEngine hot in RAM on
-127.0.0.1:8765 (configurable via COMPANION_MEMORY_PORT) for fast local recall across all harnesses.
+localhost (configurable via COMPANION_MEMORY_PORT) for fast local recall across all harnesses.
 """
 
 import asyncio
@@ -55,7 +55,7 @@ async def security_middleware(request: web.Request, handler):
     allowed_hosts = {"127.0.0.1", f"127.0.0.1:{port}", "localhost", f"localhost:{port}"}
     if host not in allowed_hosts:
         return web.json_response({"error": "Forbidden host"}, status=403)
-    if "Origin" in request.headers or (request.headers.get("Sec-Fetch-Site") or "").lower() == "cross-site":
+    if "Origin" in request.headers or "Sec-Fetch-Site" in request.headers:
         return web.json_response({"error": "Cross-origin requests are not allowed"}, status=403)
     if request.method == "POST" and request.content_type != "application/json":
         return web.json_response({"error": "Content-Type must be application/json"}, status=415)
@@ -91,9 +91,9 @@ async def health_handler(request: web.Request):
             "version": "3.0.0",
             "service": "Marvin's Local Memory Plugin Daemon (Sovereign Memory v3)",
             "port": get_daemon_port(),
-            "memory_root": str(get_memory_root()),
+            "configured": True,
             "total_records": st["total_records"],
-            "graph": st["graph"],
+            "graph": {k: v for k, v in st["graph"].items() if k != "graph_path"},
             "derived_observations": st["derived_observations"],
             "uptime_seconds": round(time.time() - _started_at, 1),
         })
@@ -105,7 +105,11 @@ async def health_handler(request: web.Request):
 async def stats_handler(request: web.Request):
     try:
         eng = await asyncio.to_thread(get_engine)
-        return web.json_response(eng.stats())
+        st = dict(eng.stats())
+        st.pop("db_path", None)
+        if isinstance(st.get("graph"), dict):
+            st["graph"] = {k: v for k, v in st["graph"].items() if k != "graph_path"}
+        return web.json_response(st)
     except Exception:
         logger.exception("stats_handler failed")
         return web.json_response({"error": "Internal server error"}, status=500)
@@ -327,7 +331,7 @@ async def _deriver_idle_monitor(app: web.Application):
 
 async def _warm_on_startup(app: web.Application):
     app["warm_task"] = asyncio.create_task(asyncio.to_thread(get_engine))
-    if os.getenv("COMPANION_ENABLE_IDLE_DERIVER", "1").strip().lower() not in ("0", "false", "no"):
+    if os.getenv("COMPANION_ENABLE_IDLE_DERIVER", "0").strip().lower() in ("1", "true", "yes"):
         app["deriver_task"] = asyncio.create_task(_deriver_idle_monitor(app))
 
 

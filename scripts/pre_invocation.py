@@ -2,10 +2,9 @@
 """
 Cross-platform PreInvocation Working Memory Hook for Antigravity (Sovereign Memory v3.0.0).
 1. Uses Antigravity stdin JSON protocol with invocationNum > 0 tool-loop debouncing.
-2. Auto-starts memory_daemon.py if port 8765 (or COMPANION_MEMORY_PORT) is not listening.
-3. Injects Layer 2A (Live State) + Layer 2B (Working Dossiers) + Layer 2C (Living Peer Cards)
-   on Turn 0 or whenever disk mtimes change.
-4. Injects per-turn Layer 3A (2-Hop Graph) + Layer 3C (Derived Observations) + Layer 3B (Hybrid LanceDB).
+2. Auto-starts memory_daemon.py if the configured local port (COMPANION_MEMORY_PORT) is not listening.
+3. Injects Live State, Working Dossiers, and Living Peer Cards on Turn 0 or whenever disk mtimes change.
+4. Injects per-turn 2-Hop Graph Context, Derived Observations, and Hybrid LanceDB Recall.
 5. Emits strict systemMessage + terminationBehavior JSON within a 44.5 KB budget.
 """
 
@@ -177,7 +176,7 @@ def fallback_disk_state_dashboard() -> str:
         nodes = raw.get("nodes", {})
         if not nodes:
             return ""
-        lines = ["### [Layer 2A: Live State & Project Registry (Disk Fallback)]"]
+        lines = ["### [Live State & Project Registry (Disk Fallback)]"]
         for nid, n in nodes.items():
             if n.get("status") == "archived":
                 continue
@@ -250,10 +249,10 @@ def main():
                 sp.append(sd)
             dossiers_md = read_markdown_dir(get_dossiers_dir())
             if dossiers_md:
-                sp.append("### [Layer 2B: Living Working Memory Dossiers]\n\n" + dossiers_md)
+                sp.append("### [Working Profile Dossiers]\n\n" + dossiers_md)
             repr_md = read_markdown_dir(get_representations_dir(), max_obs_lines=max_r)
             if repr_md:
-                sp.append("### [Layer 2C: Living Peer Representations]\n\n" + repr_md)
+                sp.append("### [Living Peer Cards]\n\n" + repr_md)
             return sp
 
         static_parts = []
@@ -271,7 +270,7 @@ def main():
 
         if subgraph_md:
             dynamic_sections.append(
-                "### [Layer 3A: Associative Property Graph Recall (Bi-Temporal 2-Hop Subgraph)]\n"
+                "### [Associative Graph Context]\n"
                 f"{subgraph_md}"
             )
         if obs_hits:
@@ -282,7 +281,7 @@ def main():
                     f"- **[{o.get('observation_type', 'fact').upper()} | {o.get('subject_peer', '')} | {int(float(o.get('score', 0.0))*100)}%]** "
                     f"{o.get('claim', '')}{prem}"
                 )
-            dynamic_sections.append("### [Layer 3C: Atomic Derived Observations]\n\n" + "\n".join(obs_lines))
+            dynamic_sections.append("### [Derived Peer Observations]\n\n" + "\n".join(obs_lines))
         if hits:
             hit_lines = []
             for h in hits:
@@ -293,12 +292,12 @@ def main():
                 date_tag = f" | {date_iso}" if date_iso else ""
                 hit_lines.append(f"- **[{category}{date_tag} | {score_pct}%]** {text}")
             dynamic_sections.append(
-                "### [Layer 3B: Deep Episodic Recall (Recency-Calibrated & Deduplicated LanceDB)]\n"
+                "### [Episodic Memory Recall]\n"
                 + "\n\n".join(hit_lines)
             )
         elif recall_data.get("_error") and not recall_data.get("_is_trivial", False):
             dynamic_sections.append(
-                "### ⚠️ [MEMORY LAYER WARNING: Layer 3B Deep Episodic Recall Degraded]\n"
+                "### [Local Memory Service Notice]\n"
                 f"Pre-invocation recall encountered an error (`{recall_data['_error']}`). "
                 "Run `python scripts/query_memory.py --diagnose` to verify the memory daemon."
             )

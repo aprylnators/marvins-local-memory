@@ -35,7 +35,7 @@ MAX_RPC_CONTENT_LENGTH = 10 * 1024 * 1024
 TOOLS = [
     {
         "name": "deep_recall",
-        "description": "Unified multi-stage memory recall: Layer 2A live state dashboard, 1-2 hop Bi-Temporal Property Graph subgraph, Layer 3C derived observations, and top-K recency-weighted LanceDB episodic matches.",
+        "description": "Unified multi-stage memory recall: live state dashboard, 1-2 hop Bi-Temporal Property Graph subgraph, derived observations, and top-K recency-weighted LanceDB episodic matches.",
         "inputSchema": {
             "type": "object",
             "properties": {

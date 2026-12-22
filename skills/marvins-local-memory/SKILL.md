@@ -1,18 +1,18 @@
 ---
 name: marvins-local-memory
-description: Sovereign Memory v3 — gives AI companions and coding agents persistent long-term memory with Bi-Temporal Property Graph, Living Peer Representation cards, Atomic Observation Deriver, Dialectic Query, Verbatim Moment Reader, Lossless Deduplication, and flexible localhost or preferred free-API support.
+description: Sovereign Memory v3 — gives AI companions and coding agents persistent long-term memory with Bi-Temporal Property Graph, Living Peer Representation cards, Atomic Observation Deriver, Dialectic Query, Verbatim Moment Reader, Lossless Deduplication, and flexible opt-in local or free-API support.
 ---
 
 # Marvin's Local Memory Plugin (v3.0.0)
 
 A portable, container-free Sovereign Memory v3 architecture for Windows, macOS, and Linux:
 
-1. **Layer 2A (Bi-Temporal Property Graph):** Live entities, phases, and habits in `memory/graph/property_graph.json`, retiring superseded phases (`active=False`).
-2. **Layer 2B (Living Working Memory Dossiers):** Plain-text markdown sheets in `memory/dossiers/*.md`.
-3. **Layer 2C (Living Peer Representations):** Auto-compiled peer cards (`peer_user.md`, `peer_companion.md`, optional `peer_circle.md`) in `memory/representations/*.md`.
-4. **Layer 3 (Episodic Bedrock & Derived Observations):**
+1. **Bi-Temporal Property Graph:** Live entities, phases, and habits in `memory/graph/property_graph.json`, retiring superseded phases (`active=False`).
+2. **Living Working Memory Dossiers:** Plain-text markdown sheets in `memory/dossiers/*.md`.
+3. **Living Peer Representations:** Auto-compiled peer cards (`peer_user.md`, `peer_companion.md`, optional `peer_circle.md`) in `memory/representations/*.md`.
+4. **Episodic Bedrock & Derived Observations:**
    - Hybrid 384d FastEmbed + LanceDB search (`memory/lancedb/`).
-   - Atomic `derived_observations` with semantic/lexical supersession & `<100ms` dialectic retrieval.
+   - Atomic `derived_observations` with semantic/lexical supersession & fast dialectic retrieval.
    - Untouched raw archive lookups via `revisit_moment` (`memory/archives/*.json`, `memory/inbox/*.md`).
 
 ## 8 Universal MCP Tools
@@ -40,5 +40,5 @@ python scripts/query_memory.py --dedup
 python scripts/query_memory.py --compact
 ```
 
-## Model Connection (Localhost or Preferred Free API)
-Set `COMPANION_LLM_BASE_URL`, `COMPANION_LLM_MODEL`, and optional `COMPANION_LLM_API_KEY` (defaults to localhost `http://127.0.0.1:11434/v1` with `qwen2.5:7b` — zero API keys needed). Set `COMPANION_LLM_FREE_ONLY=1` to enforce `:free` suffixes on remote endpoints.
+## Optional Model Connection (Local Server or Preferred Free API)
+Core memory requires no API keys or extra model setup. For optional observation derivation and dream consolidation, set `COMPANION_LLM_BASE_URL` (`http://localhost:<PORT>/v1` for local apps or `https://...` for remote providers), `COMPANION_LLM_MODEL`, and optional `COMPANION_LLM_API_KEY`. Set `COMPANION_LLM_FREE_ONLY=1` to enforce `:free` suffixes on remote endpoints.

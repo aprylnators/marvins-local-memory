@@ -151,7 +151,7 @@ class DreamEngine:
             episodes.append(cur)
         return episodes
 
-    def distill_episode(self, episode: List[Dict[str, Any]]) -> Optional[List[Dict[str, Any]]]:
+    def distill_episode(self, episode: List[Dict[str, Any]], allow_auto_agy: bool = True) -> Optional[List[Dict[str, Any]]]:
         if not episode:
             return []
         dialogue = "\n\n".join(f"[{t['iso']}] {t['speaker']}: {t['text']}" for t in episode)
@@ -166,6 +166,7 @@ class DreamEngine:
             temperature=0.2,
             timeout=120,
             cli_cmd=self.cli_cmd,
+            allow_auto_agy=allow_auto_agy,
         )
         if parsed is None:
             return None
@@ -253,6 +254,7 @@ class DreamEngine:
                 min_new_turns=1,
                 max_episodes=5,
                 include_global_transcripts=include_global_transcripts,
+                allow_auto_agy=True,
             )
         if all_cards:
             engine.compact_table()

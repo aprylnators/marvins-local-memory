@@ -23,6 +23,7 @@ from graph_memory import BiTemporalGraphEngine
 from paths import get_dossiers_dir, get_graph_path, get_lancedb_dir
 
 _SAFE_CATEGORY_RE = re.compile(r"^[a-zA-Z0-9_:-]{1,64}$")
+_SAFE_CHUNK_ID_RE = re.compile(r"^[a-zA-Z0-9_:./-]{1,320}$")
 _MAX_INDEX_FILE_BYTES = 10 * 1024 * 1024
 
 
@@ -140,12 +141,14 @@ class LanceMemoryEngine:
     ) -> None:
         if not text.strip():
             return
+        if not isinstance(category, str) or not _SAFE_CATEGORY_RE.match(category):
+            category = "note"
         self._refresh_table(force_reopen=False)
-        safe_id = chunk_id.replace("'", "''")
-        try:
-            self.table.delete(f"id = '{safe_id}'")
-        except Exception:
-            pass
+        if _SAFE_CHUNK_ID_RE.match(chunk_id):
+            try:
+                self.table.delete(f"id = '{chunk_id}'")
+            except Exception:
+                pass
         vector = self._embed([text])[0]
         record = [{
             "id": chunk_id,

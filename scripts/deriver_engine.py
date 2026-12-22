@@ -39,6 +39,7 @@ ALLOWED_OBS_TYPES = {
 }
 
 DEFAULT_PEERS = ("person:user", "person:companion")
+_SAFE_OBS_ID_RE = re.compile(r"^[a-zA-Z0-9_:-]{1,128}$")
 
 
 def _list_tables_safe(db) -> List[str]:
@@ -252,8 +253,8 @@ class DeriverEngine:
                     sim_match = True
             if explicit_match or sim_match:
                 rid = row["id"]
-                safe_rid = rid.replace("'", "''")
-                self.table.delete(f"id = '{safe_rid}'")
+                if _SAFE_OBS_ID_RE.match(rid):
+                    self.table.delete(f"id = '{rid}'")
                 row["active"] = False
                 row["invalid_at"] = now
                 row["superseded_by"] = obs_id
@@ -263,12 +264,12 @@ class DeriverEngine:
                     conf = max(conf, float(row.get("confidence", 0.0)))
                     sal = max(sal, int(row.get("salience", 1)))
 
-        safe_id = obs_id.replace("'", "''")
         existing = next((r for r in existing_rows if r.get("id") == obs_id), None)
-        try:
-            self.table.delete(f"id = '{safe_id}'")
-        except Exception:
-            pass
+        if _SAFE_OBS_ID_RE.match(obs_id):
+            try:
+                self.table.delete(f"id = '{obs_id}'")
+            except Exception:
+                pass
 
         record = {
             "id": obs_id,
@@ -327,7 +328,11 @@ class DeriverEngine:
             for r in rows[:limit]
         )
 
-    def extract_observations_from_episode(self, episode: List[Dict[str, Any]]) -> Optional[List[Dict[str, Any]]]:
+    def extract_observations_from_episode(
+        self,
+        episode: List[Dict[str, Any]],
+        allow_auto_agy: bool = False,
+    ) -> Optional[List[Dict[str, Any]]]:
         if not episode:
             return []
         allowed_peers = self._allowed_peers()
@@ -348,6 +353,7 @@ class DeriverEngine:
             user_msg,
             temperature=0.15,
             timeout=120,
+            allow_auto_agy=allow_auto_agy,
         )
         if parsed is None:
             return None
@@ -380,6 +386,7 @@ class DeriverEngine:
         min_new_turns: int = 1,
         max_episodes: int = 5,
         include_global_transcripts: Optional[bool] = None,
+        allow_auto_agy: bool = False,
     ) -> Dict[str, Any]:
         from dream_engine import DreamEngine
 
@@ -399,7 +406,7 @@ class DeriverEngine:
         safe_epoch = min_epoch
 
         for ep in episodes:
-            obs_list = self.extract_observations_from_episode(ep)
+            obs_list = self.extract_observations_from_episode(ep, allow_auto_agy=allow_auto_agy)
             ep_ts = float(ep[-1]["epoch"])
             if obs_list is None:
                 failed_episodes += 1
@@ -616,6 +623,7 @@ class DeriverEngine:
                 syn_prompt,
                 temperature=0.2,
                 timeout=60,
+                allow_auto_agy=True,
             )
 
         return {
@@ -644,7 +652,13 @@ class DeriverEngine:
         # 1. Check memory/archives/*.json (generic list of {id, session_name, speaker, content, created_at})
         archives_dir = get_archives_dir()
         if archives_dir.exists():
+            resolved_archives = archives_dir.resolve()
             for jf in sorted(archives_dir.glob("*.json")):
+                try:
+                    if jf.resolve().parent != resolved_archives:
+                        continue
+                except Exception:
+                    continue
                 res = self._revisit_json_archive(jf, target, q_lower, win)
                 if res is not None:
                     return res
@@ -719,7 +733,13 @@ class DeriverEngine:
         return {"found": True, "archive": jf.name, "session_name": sess_name, "turns": turns}
 
     def _revisit_markdown_dir(self, folder: Path, label: str, target: str, q_lower: str, win: int) -> Optional[Dict[str, Any]]:
+        resolved_folder = folder.resolve()
         for fp in sorted(folder.glob("*.md"), reverse=True):
+            try:
+                if fp.resolve().parent != resolved_folder:
+                    continue
+            except Exception:
+                continue
             if target and target not in fp.name and not fp.stem.endswith(target):
                 if not q_lower:
                     continue
